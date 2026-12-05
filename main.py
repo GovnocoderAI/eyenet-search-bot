@@ -48,6 +48,11 @@ def _setup_logging(log_path: Path) -> None:
     root.addHandler(file_handler)
     root.addHandler(stream_handler)
 
+    # httpx/httpcore логируют полный URL запроса, а в нём есть токен бота.
+    # Поднимаем порог, чтобы секрет не попадал в логи.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
+
 
 def main() -> int:
     _reexec_in_venv()
