@@ -79,7 +79,17 @@ def main() -> int:
         filters,
     )
 
-    from app.handlers import admin, premium, search, start
+    from app.handlers import (
+        admin,
+        history,
+        media,
+        network,
+        reportview,
+        search,
+        shop,
+        start,
+        tools,
+    )
 
     db = Database(settings.database_path)
 
@@ -90,15 +100,32 @@ def main() -> int:
     application.add_handler(CommandHandler("start", start.cmd_start))
     application.add_handler(CommandHandler("stats", admin.cmd_stats))
     application.add_handler(CommandHandler("newyear", admin.cmd_newyear))
+
     application.add_handler(CallbackQueryHandler(start.menu_callback, pattern=r"^menu:"))
+    application.add_handler(CallbackQueryHandler(tools.tool_callback, pattern=r"^tools:"))
     application.add_handler(
-        CallbackQueryHandler(premium.plan_callback, pattern=r"^premium:plan:")
+        CallbackQueryHandler(shop.view_product, pattern=r"^shop:view:")
+    )
+    application.add_handler(CallbackQueryHandler(shop.pay, pattern=r"^shop:pay:"))
+    application.add_handler(
+        CallbackQueryHandler(shop.check_payment, pattern=r"^pay:check:")
     )
     application.add_handler(
-        CallbackQueryHandler(premium.retry_callback, pattern=r"^premium:retry$")
+        CallbackQueryHandler(history.open_report, pattern=r"^hist:open:")
     )
     application.add_handler(
-        MessageHandler(filters.TEXT & ~filters.COMMAND, search.handle_query)
+        CallbackQueryHandler(reportview.unlock_callback, pattern=r"^rep:unlock:")
+    )
+    application.add_handler(
+        CallbackQueryHandler(network.refresh_callback, pattern=r"^net:refresh$")
+    )
+
+    application.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, search.handle_text)
+    )
+    application.add_handler(MessageHandler(filters.PHOTO, media.handle_photo))
+    application.add_handler(
+        MessageHandler(filters.Document.ALL, media.handle_document)
     )
 
     logger.info("Запуск бота. Сервис: %s", settings.service_name)

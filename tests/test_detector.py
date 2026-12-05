@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.detector import QueryType, detect
+from app.services.detector import QueryType, detect, detect_link
 
 
 @pytest.mark.parametrize(
@@ -45,6 +45,23 @@ def test_plate():
 def test_ipv4():
     result = detect("95.24.10.7")
     assert result.kind is QueryType.IPV4
+
+
+@pytest.mark.parametrize(
+    "value", ["https://example.com/path", "www.example.com", "t.me/durov", "vk.com/id1"]
+)
+def test_url(value):
+    assert detect(value).kind is QueryType.URL
+
+
+def test_detect_link_bare_domain():
+    result = detect_link("example.com")
+    assert result.kind is QueryType.URL
+    assert result.normalized == "https://example.com"
+
+
+def test_detect_link_invalid():
+    assert detect_link("not a link").kind is QueryType.UNKNOWN
 
 
 @pytest.mark.parametrize("value", ["", "   ", "!!!", "999", "9999999999999999", "1.2.3"])

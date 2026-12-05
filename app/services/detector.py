@@ -13,6 +13,7 @@ class QueryType(str, Enum):
     NAME = "name"
     PLATE = "plate"
     IPV4 = "ipv4"
+    URL = "url"
     UNKNOWN = "unknown"
 
 
@@ -31,6 +32,14 @@ _PLATE_RE = re.compile(rf"^[{_PLATE_LETTERS}]\d{{3}}[{_PLATE_LETTERS}]{{2}}\d{{2
 _EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$")
 _USERNAME_RE = re.compile(r"^@?[A-Za-z][A-Za-z0-9_]{4,31}$")
 _CYR_NICK_RE = re.compile(r"^[А-Яа-яЁё][А-Яа-яЁё0-9_]{2,31}$")
+_URL_RE = re.compile(r"^(?:https?://|www\.)\S+$", re.IGNORECASE)
+_SOCIAL_RE = re.compile(
+    r"^(?:t\.me|telegram\.me|vk\.com|instagram\.com|github\.com|youtube\.com|youtu\.be)/\S+$",
+    re.IGNORECASE,
+)
+_DOMAIN_RE = re.compile(
+    r"^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$"
+)
 
 
 def _normalize_phone(raw: str) -> str | None:
@@ -61,6 +70,23 @@ def _is_ipv4(value: str) -> bool:
     return True
 
 
+def normalize_url(value: str) -> str:
+    text = value.strip()
+    if not re.match(r"^https?://", text, re.IGNORECASE):
+        text = "https://" + text
+    return text.rstrip("/").lower()
+
+
+def detect_link(value: str) -> Detection:
+    """Распознаёт ссылку/домен (для инструмента «По ссылке»)."""
+    text = (value or "").strip()
+    if not text:
+        return Detection(QueryType.UNKNOWN, "", value)
+    if _URL_RE.fullmatch(text) or _SOCIAL_RE.fullmatch(text) or _DOMAIN_RE.fullmatch(text):
+        return Detection(QueryType.URL, normalize_url(text), value)
+    return Detection(QueryType.UNKNOWN, "", value)
+
+
 def detect(raw: str) -> Detection:
     """Классифицирует запрос и возвращает нормализованное значение для seed."""
     query = (raw or "").strip()
@@ -86,6 +112,9 @@ def detect(raw: str) -> Detection:
 
     if _is_ipv4(query):
         return Detection(QueryType.IPV4, query, raw)
+
+    if _URL_RE.fullmatch(query) or _SOCIAL_RE.fullmatch(query):
+        return Detection(QueryType.URL, normalize_url(query), raw)
 
     if _USERNAME_RE.fullmatch(query):
         return Detection(QueryType.USERNAME, query.lstrip("@").lower(), raw)

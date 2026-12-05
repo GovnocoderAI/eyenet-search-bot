@@ -19,15 +19,9 @@ async def cmd_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_admin(update, context):
         return
     db = context.application.bot_data["db"]
-    stats = db.get_stats()
     if update.message is not None:
         await update.message.reply_text(
-            texts.stats_text(
-                stats["users"],
-                stats["total_requests"],
-                stats["premium_clicks"],
-            ),
-            parse_mode="HTML",
+            texts.stats_text(db.get_stats()), parse_mode="HTML"
         )
 
 
