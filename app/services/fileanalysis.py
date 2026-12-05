@@ -5,10 +5,10 @@ import hashlib
 import html
 import re
 
-from app.services import fakedata as fd
 from app.services.detector import QueryType, detect
 from app.services.fakedata import Seeded, seed_for
 from app.services.generator import Report, assemble
+from app.services.persona import build_persona, mask_email_str, mask_phone_str
 
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 _PHONE_RE = re.compile(
@@ -74,16 +74,32 @@ def extract_entities(text: str) -> dict[str, list[str]]:
     return {key: sorted(values)[:50] for key, values in found.items() if values}
 
 
+def _anchor_identity(entities: dict[str, list[str]]) -> dict[str, str]:
+    if entities.get("name"):
+        return {"name": entities["name"][0]}
+    if entities.get("phone"):
+        return {"phone": entities["phone"][0]}
+    if entities.get("email"):
+        return {"email": entities["email"][0]}
+    if entities.get("username"):
+        return {"username": entities["username"][0]}
+    return {}
+
+
 def build_file_report(filename: str, size_bytes: int, text: str) -> Report:
     digest = hashlib.sha256(text.encode("utf-8", "ignore")).hexdigest()[:16]
     seed_key = f"file:{filename}:{size_bytes}:{digest}"
-    s = Seeded(seed_for(seed_key))
-    r = s.rng
+    seeded = Seeded(seed_for(seed_key))
+    rng = seeded.rng
 
     entities = extract_entities(text)
     counts = {key: len(values) for key, values in entities.items()}
     total = sum(counts.values())
     line_count = text.count("\n") + 1 if text else 0
+
+    persona = build_persona(
+        seed_for(seed_key + "|persona"), **_anchor_identity(entities)
+    )
 
     open_lines = [
         f"📄 Файл: <b>{html.escape(filename)}</b>",
@@ -102,9 +118,9 @@ def build_file_report(filename: str, size_bytes: int, text: str) -> Report:
             if key == "card":
                 sample = "**** **** **** " + sample[-2:]
             elif key == "phone":
-                sample = fd.mask_phone(sample)
+                sample = mask_phone_str(sample)
             elif key == "email":
-                sample = sample[:1] + "***@" + sample.split("@")[-1]
+                sample = mask_email_str(sample)
             open_lines.append(
                 f"{_LABELS[key]}: <b>{len(values)}</b> · напр. <code>{html.escape(sample)}</code>"
             )
@@ -115,17 +131,17 @@ def build_file_report(filename: str, size_bytes: int, text: str) -> Report:
             {
                 "label": "Полный список совпадений",
                 "masked": f"{total} записей",
-                "full": f"{total} записей в {r.randint(3, 9)} базах",
+                "full": f"{total} записей в {rng.randint(3, 9)} базах",
             },
             {
                 "label": "Связанные профили",
                 "masked": "***",
-                "full": ", ".join("@" + s.fake.user_name() for _ in range(3)),
+                "full": ", ".join("@" + handle for handle in persona.handles[:3]),
             },
             {
                 "label": "Риск утечки",
                 "masked": "**/100",
-                "full": f"{r.randint(55, 99)}/100",
+                "full": f"{rng.randint(55, 99)}/100",
             },
         ]
 
@@ -135,12 +151,13 @@ def build_file_report(filename: str, size_bytes: int, text: str) -> Report:
         "open": open_lines,
         "locked": locked,
         "total": total,
-        "similar": [f"✉️ {fd.mask_email(r)}", f"📱 {fd.mask_random_phone(r)}"] if total else [],
+        "similar": [f"✉️ {persona.mask_email()}", f"📱 {persona.mask_phone()}"] if total else [],
+        "identity": persona.identity(),
     }
     return assemble(
         payload,
         seed_key,
-        s,
+        seeded,
         ["Регулярные выражения", "Базы утечек", "Индексы"],
         total,
     )

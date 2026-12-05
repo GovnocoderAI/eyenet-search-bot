@@ -40,6 +40,27 @@ def test_roll_outcome():
     assert payments.roll_outcome(0.0, 0.0, random.Random(1)) == "pending"
 
 
+def test_effective_success_chance_grows_and_guarantees():
+    base = 0.10
+    low = payments.effective_success_chance(base, 0, 1)
+    mid = payments.effective_success_chance(base, 90, 1)
+    high = payments.effective_success_chance(base, payments.RAMP_SECONDS, 1)
+    assert low < mid < high
+    assert high == 1.0
+
+
+def test_attempts_increase_chance():
+    base = 0.10
+    assert payments.effective_success_chance(base, 0, 1) < payments.effective_success_chance(
+        base, 0, 5
+    )
+
+
+def test_fail_only_early():
+    assert payments.effective_fail_chance(0.25, 0) == 0.25
+    assert payments.effective_fail_chance(0.25, 60) == 0.0
+
+
 def test_reward_for():
     assert payments.reward_for("c30") == {"credits": 30}
     assert payments.reward_for("p7") == {"premium_days": 7}

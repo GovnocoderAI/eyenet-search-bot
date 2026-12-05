@@ -1,4 +1,4 @@
-"""Инструмент «По ссылке»: WHOIS/хостинг/SSL (синтетика)."""
+"""Инструмент «По ссылке» на единой персоне: WHOIS/хостинг/SSL (синтетика)."""
 from __future__ import annotations
 
 import html
@@ -7,31 +7,33 @@ from app.services import fakedata as fd
 from app.services.detector import Detection
 from app.services.fakedata import Seeded, seed_for
 from app.services.generator import Report, assemble
+from app.services.persona import build_persona
 
 
 def build_link(detection: Detection) -> Report:
     seed_key = f"link:{detection.normalized}"
-    s = Seeded(seed_for(seed_key))
-    r = s.rng
-    total = r.randint(6, 40)
+    seeded = Seeded(seed_for(seed_key))
+    rng = seeded.rng
+    persona = build_persona(seed_for(seed_key + "|persona"))
+    total = rng.randint(6, 40)
     domain = html.escape(detection.normalized)
 
     payload = {
         "kind": "link",
         "header": f"🔗 Анализ ссылки: <code>{domain}</code>",
         "open": [
-            f"🏢 Регистратор: <b>{r.choice(['REG.RU', 'RU-CENTER', 'GoDaddy', 'Namecheap'])}</b>",
-            f"📅 Создан: <b>{r.randint(2008, 2023)}-{r.randint(1, 12):02d}-{r.randint(1, 28):02d}</b>",
-            f"⏳ Истекает: <b>{r.randint(2026, 2029)}-{r.randint(1, 12):02d}</b>",
-            f"🛡 Приватность WHOIS: <b>{r.choice(['включена', 'частично', 'выключена'])}</b>",
-            f"🖥 Хостинг: <b>{s.fake.company()}</b> · {fd.full_ip(r)} · <b>AS{r.randint(1000, 65000)}</b>",
-            f"🔒 SSL: <b>{r.choice(['Let’s Encrypt', 'DigiCert', 'GlobalSign'])}</b> до {r.randint(2026, 2028)}",
-            f"🧩 Стек: {r.choice(['Nginx + PHP', 'Apache + WordPress', 'Node.js', 'Cloudflare + React'])}",
-            f"💬 Упоминаний в сети: <b>{r.randint(3, 220)}</b>",
+            f"🏢 Регистратор: <b>{rng.choice(['REG.RU', 'RU-CENTER', 'GoDaddy', 'Namecheap'])}</b>",
+            f"📅 Создан: <b>{rng.randint(2008, 2023)}-{rng.randint(1, 12):02d}-{rng.randint(1, 28):02d}</b>",
+            f"⏳ Истекает: <b>{rng.randint(2026, 2029)}-{rng.randint(1, 12):02d}</b>",
+            f"🛡 Приватность WHOIS: <b>{rng.choice(['включена', 'частично', 'выключена'])}</b>",
+            f"🖥 Хостинг: <b>{persona.region}</b> · AS{rng.randint(1000, 65000)}",
+            f"🔒 SSL: <b>{rng.choice(['Let’s Encrypt', 'DigiCert', 'GlobalSign'])}</b> до {rng.randint(2026, 2028)}",
+            f"🧩 Стек: {rng.choice(['Nginx + PHP', 'Apache + WordPress', 'Node.js', 'Cloudflare + React'])}",
+            f"💬 Упоминаний в сети: <b>{rng.randint(3, 220)}</b>",
         ],
         "locked": [
-            {"label": "Контакты админа", "masked": fd.mask_email(r), "full": fd.full_email(s)},
-            {"label": "Владелец домена", "masked": fd.mask_name(s), "full": fd.full_name(s)},
+            {"label": "Контакты админа", "masked": persona.mask_email(), "full": persona.email},
+            {"label": "Владелец домена", "masked": persona.mask_name(), "full": persona.full_name},
             {
                 "label": "Панель сервера",
                 "masked": "https://***/admin",
@@ -39,12 +41,13 @@ def build_link(detection: Detection) -> Report:
             },
         ],
         "total": total,
-        "similar": [f"🌐 {fd.full_ip(r)}", f"📱 {fd.mask_random_phone(r)}"],
+        "similar": [f"📱 {persona.mask_phone()}", f"✉️ {persona.mask_email()}"],
+        "identity": persona.identity(),
     }
     return assemble(
         payload,
         seed_key,
-        s,
+        seeded,
         ["WHOIS", "DNS", "SSL", "Архивы", "Упоминания"],
         total,
     )

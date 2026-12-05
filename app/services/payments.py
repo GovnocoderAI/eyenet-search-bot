@@ -110,8 +110,35 @@ def build_invoice(product_id: str, method: str, rng: random.Random | None = None
     }
 
 
+GRACE_SECONDS = 20
+RAMP_SECONDS = 180
+
+
+def effective_success_chance(
+    base_chance: float, elapsed_seconds: float, attempts: int = 0
+) -> float:
+    """Шанс успеха растёт со временем и числом проверок (дозревание счёта)."""
+    base = max(0.0, min(1.0, base_chance))
+    attempts_bonus = min(0.25, 0.05 * max(0, attempts - 1))
+    if elapsed_seconds >= RAMP_SECONDS:
+        return 1.0
+    if elapsed_seconds <= GRACE_SECONDS:
+        return min(0.95, base + attempts_bonus)
+    progress = (elapsed_seconds - GRACE_SECONDS) / (RAMP_SECONDS - GRACE_SECONDS)
+    return min(1.0, base + progress * (1.0 - base) + attempts_bonus)
+
+
+def effective_fail_chance(fail_chance: float, elapsed_seconds: float) -> float:
+    """Отказы возможны только в самом начале; дальше — ожидание или успех."""
+    if elapsed_seconds >= GRACE_SECONDS:
+        return 0.0
+    return max(0.0, min(1.0, fail_chance))
+
+
 def roll_outcome(success_chance: float, fail_chance: float, rng: random.Random | None = None) -> str:
     r = rng or random.Random()
+    success_chance = max(0.0, min(1.0, success_chance))
+    fail_chance = max(0.0, min(1.0 - success_chance, fail_chance))
     roll = r.random()
     if roll < success_chance:
         return "success"

@@ -21,6 +21,7 @@ Telegram-бот с интерфейсом поискового сервиса: �
 - 📄 **Анализ файла** — парсит `.txt/.csv/.log` и находит совпадения с «базами».
 - ⏳ **Анимация** — живой процесс поиска с этапами и метриками.
 - 🧮 **Богатые отчёты** — ID с последовательностью, confidence, risk, источники, агрегаты.
+- 🧬 **Согласованность** — все поля отчёта относятся к одной синтетической персоне: имя, ники, email, телефон, адрес и документы не противоречат друг другу, а маски — производные от полных значений.
 - 🔒 **Скрытые поля** — маски; открываются за кредиты или в Premium.
 - 💎 **Магазин** — кредиты и Premium; оплата Stars/BTC/ETH/TRX/TON (имитация).
 - 💰 **Кошелёк** — баланс кредитов, статус Premium, история счетов.
@@ -109,8 +110,10 @@ PAYMENT_FAIL_CHANCE=0.25
 STARTING_CREDITS=0
 ```
 
-`PAYMENT_SUCCESS_CHANCE` и `PAYMENT_FAIL_CHANCE` управляют имитацией оплаты:
-по умолчанию ~10% «успех», ~25% «отказ», остальное — «ожидание подтверждения».
+`PAYMENT_SUCCESS_CHANCE` и `PAYMENT_FAIL_CHANCE` задают стартовую имитацию оплаты
+(по умолчанию ~10% «успех», ~25% «отказ»). Счёт «дозревает»: шанс успеха растёт со
+временем и числом проверок, а примерно через 3 минуты платёж подтверждается
+гарантированно. Отказы возможны только в первые секунды.
 
 ## Запуск
 
@@ -164,7 +167,7 @@ eyenet-search-bot/
 │   ├── handlers/        # start, search, tools, media, shop, wallet, history,
 │   │                    #   reportview, referrals, network, profile, admin
 │   └── services/        # detector, generator, render, deanon, linksearch,
-│                        #   photo, fileanalysis, payments, animation, fakedata
+│                        #   photo, fileanalysis, payments, animation, fakedata, persona
 └── tests/               # pytest
 ```
 

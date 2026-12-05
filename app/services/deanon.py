@@ -1,46 +1,60 @@
-"""Модуль деанонимизации (синтетика, детерминированно)."""
+"""Модуль деанонимизации на единой персоне (синтетика, детерминированно)."""
 from __future__ import annotations
 
 import html
 
-from app.services import fakedata as fd
+from app.services.detector import QueryType, detect
 from app.services.fakedata import Seeded, seed_for
 from app.services.generator import Report, assemble
+from app.services.persona import build_persona
 
 
 def build_deanon(query: str) -> Report:
     text = (query or "").strip()
     seed_key = f"deanon:{text.lower()}"
-    s = Seeded(seed_for(seed_key))
-    r = s.rng
-    total = r.randint(4, 24)
-    platforms = ", ".join(r.sample(fd.PLATFORMS, r.randint(3, 5)))
-    aliases = ", ".join("@" + s.fake.user_name() for _ in range(r.randint(2, 4)))
+    seeded = Seeded(seed_for(seed_key))
+    rng = seeded.rng
+
+    detection = detect(text)
+    kwargs: dict[str, str] = {}
+    if detection.kind is QueryType.PHONE:
+        kwargs["phone"] = detection.normalized
+    elif detection.kind is QueryType.EMAIL:
+        kwargs["email"] = detection.normalized
+    elif detection.kind is QueryType.USERNAME:
+        kwargs["username"] = detection.normalized
+    elif detection.kind is QueryType.NAME:
+        kwargs["name"] = detection.raw.strip()
+
+    persona = build_persona(seed_for(seed_key + "|persona"), **kwargs)
+    total = rng.randint(4, 24)
+    aliases = ", ".join("@" + handle for handle in persona.handles)
 
     payload = {
         "kind": "deanon",
         "header": f"🧬 Деанонимизация: <code>{html.escape(text)}</code>",
         "open": [
-            f"🧑 Предполагаемое лицо: <b>{fd.mask_name(s)}</b>",
-            f"🎂 Возраст: <b>{r.randint(18, 60)}</b>",
-            f"🏙 Текущий город: <b>{r.choice(fd.CITIES)}</b>",
-            f"🕸 Платформы: {platforms}",
+            f"🧑 Предполагаемое лицо: <b>{persona.mask_name()}</b>",
+            f"🎂 Возраст: <b>{persona.age}</b>",
+            f"🏙 Текущий город: <b>{persona.city}</b>",
+            f"🕸 Платформы: {', '.join(persona.platforms)}",
             f"🔗 Алиасы: {aliases}",
-            f"🕓 Активность: <b>{fd.activity(r)}</b>",
+            f"🕓 Активность: <b>{persona.activity}</b>",
         ],
         "locked": [
-            {"label": "ФИО", "masked": fd.mask_name(s), "full": fd.full_name(s)},
-            {"label": "Телефон", "masked": fd.mask_random_phone(r), "full": fd.full_phone(r)},
-            {"label": "Адрес", "masked": fd.mask_address(r), "full": fd.full_address(s)},
-            {"label": "Паспорт", "masked": fd.mask_passport(r), "full": fd.full_passport(r)},
+            {"label": "ФИО", "masked": persona.mask_name(), "full": persona.full_name},
+            {"label": "Телефон", "masked": persona.mask_phone(), "full": persona.phone},
+            {"label": "Адрес", "masked": persona.mask_address(), "full": persona.address},
+            {"label": "Паспорт", "masked": persona.mask_passport(), "full": persona.passport},
         ],
         "total": total,
-        "similar": [f"📱 {fd.mask_random_phone(r)}", f"✉️ {fd.mask_email(r)}"],
+        "similar": [f"✉️ {persona.mask_email()}", f"📱 {persona.mask_phone()}"],
+        "identity": persona.identity(),
     }
     return assemble(
         payload,
         seed_key,
-        s,
+        seeded,
         ["Соцсети", "Форумы", "Утечки", "Телефония", "Гос. реестры"],
         total,
     )

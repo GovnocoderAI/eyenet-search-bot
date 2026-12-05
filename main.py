@@ -54,6 +54,13 @@ def _setup_logging(log_path: Path) -> None:
     logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
+async def _error_handler(update, context) -> None:
+    """Логируем ошибки обработки, не давая боту упасть."""
+    logging.getLogger(__name__).error(
+        "Ошибка обработки апдейта", exc_info=context.error
+    )
+
+
 def main() -> int:
     _reexec_in_venv()
 
@@ -127,6 +134,8 @@ def main() -> int:
     application.add_handler(
         MessageHandler(filters.Document.ALL, media.handle_document)
     )
+
+    application.add_error_handler(_error_handler)
 
     logger.info("Запуск бота. Сервис: %s", settings.service_name)
     try:

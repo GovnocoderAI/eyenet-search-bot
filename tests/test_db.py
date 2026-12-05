@@ -60,3 +60,22 @@ def test_invoice_sequence(tmp_path):
     assert db.get_invoice(1)["status"] == "pending"
     db.update_invoice_status(1, "success")
     assert db.get_invoice(1)["status"] == "success"
+
+
+def test_invoice_attempts(tmp_path):
+    db = Database(tmp_path / "test.db")
+    db.register_user(1)
+    data = {
+        "item_id": "c10",
+        "item_title": "10 кредитов",
+        "method": "stars",
+        "coin": "stars",
+        "amount": "75",
+        "address": None,
+        "memo": None,
+        "status": "pending",
+    }
+    seq = db.create_invoice(1, data)
+    assert db.bump_invoice_attempt(seq) == 1
+    assert db.bump_invoice_attempt(seq) == 2
+    assert db.get_invoice(seq)["attempts"] == 2

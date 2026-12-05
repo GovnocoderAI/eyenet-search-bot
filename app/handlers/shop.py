@@ -9,6 +9,7 @@ from telegram.error import BadRequest, RetryAfter
 from telegram.ext import ContextTypes
 
 from app import keyboards, texts
+from app.db import msk_now, parse_dt
 from app.services import payments
 
 logger = logging.getLogger(__name__)
@@ -96,9 +97,17 @@ async def check_payment(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await query.answer("Счёт уже оплачен")
         return
 
-    outcome = payments.roll_outcome(
-        settings.payment_success_chance, settings.payment_fail_chance
+    created = parse_dt(row["created_at"])
+    elapsed = (msk_now() - created).total_seconds() if created else 0.0
+    attempts = db.bump_invoice_attempt(seq)
+
+    success_chance = payments.effective_success_chance(
+        settings.payment_success_chance, elapsed, attempts
     )
+    fail_chance = payments.effective_fail_chance(
+        settings.payment_fail_chance, elapsed
+    )
+    outcome = payments.roll_outcome(success_chance, fail_chance)
     await query.answer()
 
     if outcome == "pending":

@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS invoices (
     address    TEXT,
     memo       TEXT,
     status     TEXT    NOT NULL,
+    attempts   INTEGER NOT NULL DEFAULT 0,
     created_at TEXT    NOT NULL,
     updated_at TEXT    NOT NULL
 );
@@ -56,6 +57,9 @@ _USER_ADDITIONS = {
     "premium_until": "TEXT",
     "referrer_id": "INTEGER",
     "referred_count": "INTEGER NOT NULL DEFAULT 0",
+}
+_INVOICE_ADDITIONS = {
+    "attempts": "INTEGER NOT NULL DEFAULT 0",
 }
 
 
@@ -117,17 +121,20 @@ class Database:
             conn = self._connect()
             try:
                 conn.executescript(SCHEMA)
-                self._ensure_user_columns(conn)
+                self._ensure_columns(conn, "users", _USER_ADDITIONS)
+                self._ensure_columns(conn, "invoices", _INVOICE_ADDITIONS)
                 conn.commit()
             finally:
                 conn.close()
 
     @staticmethod
-    def _ensure_user_columns(conn: sqlite3.Connection) -> None:
-        columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
-        for name, decl in _USER_ADDITIONS.items():
+    def _ensure_columns(
+        conn: sqlite3.Connection, table: str, additions: dict[str, str]
+    ) -> None:
+        columns = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        for name, decl in additions.items():
             if name not in columns:
-                conn.execute(f"ALTER TABLE users ADD COLUMN {name} {decl}")
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
 
     # ----------------------------------------------------------- users
 
@@ -423,6 +430,23 @@ class Database:
                     (status, now_iso(), seq),
                 )
                 conn.commit()
+            finally:
+                conn.close()
+
+    def bump_invoice_attempt(self, seq: int) -> int:
+        """Увеличивает счётчик проверок и возвращает новое значение."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    "UPDATE invoices SET attempts=attempts+1, updated_at=? WHERE seq=?",
+                    (now_iso(), seq),
+                )
+                conn.commit()
+                row = conn.execute(
+                    "SELECT attempts FROM invoices WHERE seq=?", (seq,)
+                ).fetchone()
+                return int(row["attempts"]) if row else 0
             finally:
                 conn.close()
 
