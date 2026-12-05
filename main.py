@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import os
+import subprocess
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -20,10 +21,10 @@ def _reexec_in_venv() -> None:
     candidate = BASE_DIR / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     if candidate.exists():
         try:
-            os.execv(
-                str(candidate),
-                [str(candidate), str(Path(__file__).resolve()), *sys.argv[1:]],
+            result = subprocess.run(
+                [str(candidate), str(Path(__file__).resolve()), *sys.argv[1:]]
             )
+            sys.exit(result.returncode)
         except OSError:
             logging.getLogger(__name__).warning(
                 "Не удалось перезапуститься в .venv, продолжаю текущим интерпретатором"
